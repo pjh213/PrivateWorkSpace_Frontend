@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python3 ops/test_deploy.py
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
