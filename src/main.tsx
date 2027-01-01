@@ -6,6 +6,7 @@ import {
   useMutation,
 } from "@tanstack/react-query";
 import {
+  Activity,
   CalendarDays,
   Folder,
   Layers,
@@ -33,6 +34,7 @@ import {
   type Permission,
 } from "./api";
 import { Sky } from "./Sky";
+import { HealthPage } from "./HealthPage";
 import { CalendarPage } from "./CalendarPage";
 import { FilesPage } from "./FilesPage";
 import { Devices } from "./Devices";
@@ -170,6 +172,7 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
   const hasFiles = grants.some((g) => g.startsWith("FILE_"));
   const files = hasFiles && hash === "#files";
   const calendar = owner && hash.startsWith("#calendar");
+  const health = owner && hash === "#health";
   const admin = owner && hash === "#users";
   useEffect(() => {
     const navigate = () => setHash(location.hash);
@@ -193,7 +196,9 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
           <Brand />
           <nav>
             <a
-              aria-current={!admin && !files && !calendar ? "page" : undefined}
+              aria-current={
+                !admin && !files && !calendar && !health ? "page" : undefined
+              }
               href="#home"
             >
               <LayoutDashboard />
@@ -209,6 +214,12 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
               <a aria-current={files ? "page" : undefined} href="#files">
                 <Folder />
                 파일
+              </a>
+            )}
+            {owner && (
+              <a aria-current={health ? "page" : undefined} href="#health">
+                <Activity />
+                서버 상태
               </a>
             )}
             {owner && (
@@ -236,7 +247,9 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
       </header>
       <main className="wrap">
         {logout.error && <p role="alert">{logout.error.message}</p>}
-        {calendar ? (
+        {health ? (
+          <HealthPage />
+        ) : calendar ? (
           <CalendarPage hash={hash} />
         ) : files ? (
           <FilesPage grants={grants} key={grants.join(",")} />

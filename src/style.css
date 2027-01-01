@@ -913,3 +913,150 @@ footer {
     padding: 16px;
   }
 }
+.health-summary {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 20px;
+}
+.health p,
+.health time {
+  font-size: 0.88rem;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.health .pulse {
+  background: #202045;
+  color: white;
+}
+.health .pulse p {
+  color: #d0d2ee;
+}
+.health .health-title {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.health-title svg:not(.sky) {
+  width: 30px;
+  height: 30px;
+  color: #74ead0;
+}
+.health .warning .health-title svg {
+  color: #ffbd90;
+}
+.signals {
+  display: flex;
+  gap: 4px;
+  margin: 22px 0 8px;
+}
+.signals span {
+  background: #67dac9;
+  flex: 1;
+  max-width: 16px;
+  height: 28px;
+  border-radius: 4px;
+}
+.signals span.bad {
+  background: #ff926b;
+}
+.disk {
+  margin-top: 19px;
+  font-size: 0.92rem;
+}
+.disk svg {
+  margin-right: 6px;
+  color: var(--muted);
+}
+.disk progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--accent);
+}
+.checks,
+.health-history {
+  margin-top: 20px;
+}
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 32px;
+  margin: 14px 0;
+}
+.check-grid .row,
+.history-entry {
+  border-bottom: 1px solid var(--line);
+  padding: 13px 0;
+  font-size: 0.93rem;
+}
+.check-grid b,
+.history-entry b {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.check-grid svg:not(.sky) {
+  width: 15px;
+  height: 15px;
+}
+.health .good {
+  color: #147563;
+}
+.health .bad {
+  color: #ac3e27;
+}
+.history-buttons {
+  margin: 15px 0 10px;
+  display: flex;
+  gap: 6px;
+}
+.history-buttons button[aria-pressed="true"] {
+  background: #efedff;
+  color: var(--accent);
+}
+.history-entry {
+  display: grid;
+  grid-template-columns: 150px 54px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+@media (max-width: 1120px) {
+  header .wrap {
+    flex-wrap: wrap;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+  .check-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .health-summary,
+  .check-grid {
+    grid-template-columns: 1fr;
+  }
+  .health-title h2 {
+    font-size: 1.3rem;
+  }
+  .history-entry {
+    grid-template-columns: 1fr auto;
+  }
+  .history-entry span {
+    grid-column: 1/-1;
+    font-size: 0.85rem;
+  }
+  .health .intro h1 {
+    font-size: 1.65rem;
+  }
+}
+@media (max-width: 560px) {
+  nav a {
+    padding-inline: 1px;
+    font-size: 12px;
+  }
+  .health .panel {
+    padding: 20px;
+  }
+}

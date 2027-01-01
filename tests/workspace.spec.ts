@@ -383,3 +383,57 @@ test("모바일에서 종일 일정 생성, 수정, 삭제와 월 이동", async
   await page.getByLabel("이전 달").click();
   await expect(heading).toHaveText(before);
 });
+
+test("회원은 서버 상태 메뉴와 점검 API에 접근하지 않음", async ({ page }) => {
+  await setup(page, "MEMBER", ["FILE_READ"]);
+  let calls = 0;
+  await page.route("**/api/admin/health", (r) => {
+    calls++;
+    return r.fulfill({ status: 403 });
+  });
+  await page.goto("/#health");
+  await expect(page.getByRole("heading", { name: "대시보드" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "서버 상태" })).toHaveCount(0);
+  expect(calls).toBe(0);
+});
+test("모바일 점검 로그, 장애 복구 이력과 점검 중단 표시", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await setup(page);
+  let stale = false;
+  const at = Math.floor(Date.now() / 1000);
+  await page.route("**/api/admin/health", (r) =>
+    r.fulfill({
+      json: {
+        success: true,
+        data: {
+          stale,
+          samples: [
+            {
+              at,
+              checks: { website: true, cloud: true, storage: false },
+              root: 12,
+              usb: -1,
+              errors: { app: 1, edge: 0, files: -1 },
+            },
+          ],
+          changes: [
+            { at, code: "cloud", ok: true },
+            { at: at - 300, code: "cloud", ok: false },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("link", { name: "서버 상태" }).click();
+  await expect(page.getByText("1개 항목 확인 필요")).toBeVisible();
+  await expect(page.getByText("웹 1건", { exact: false })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await page.getByRole("button", { name: "장애·복구" }).click();
+  await expect(page.getByText("복구", { exact: true })).toBeVisible();
+  stale = true;
+  await page.getByRole("button", { name: "새로고침" }).click();
+  await expect(page.getByText("최신 상태 미확인")).toBeVisible();
+});
