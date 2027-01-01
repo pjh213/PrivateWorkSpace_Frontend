@@ -6,6 +6,7 @@ import {
   useMutation,
 } from "@tanstack/react-query";
 import {
+  CalendarDays,
   Folder,
   Layers,
   LayoutDashboard,
@@ -32,6 +33,7 @@ import {
   type Permission,
 } from "./api";
 import { Sky } from "./Sky";
+import { CalendarPage } from "./CalendarPage";
 import { FilesPage } from "./FilesPage";
 import { Devices } from "./Devices";
 import { UsersPage } from "./UsersPage";
@@ -167,6 +169,7 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
   const [hash, setHash] = useState(location.hash);
   const hasFiles = grants.some((g) => g.startsWith("FILE_"));
   const files = hasFiles && hash === "#files";
+  const calendar = owner && hash.startsWith("#calendar");
   const admin = owner && hash === "#users";
   useEffect(() => {
     const navigate = () => setHash(location.hash);
@@ -190,12 +193,18 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
           <Brand />
           <nav>
             <a
-              aria-current={!admin && !files ? "page" : undefined}
+              aria-current={!admin && !files && !calendar ? "page" : undefined}
               href="#home"
             >
               <LayoutDashboard />
               대시보드
             </a>
+            {owner ? (
+              <a aria-current={calendar ? "page" : undefined} href="#calendar">
+                <CalendarDays />
+                캘린더
+              </a>
+            ) : null}
             {hasFiles && (
               <a aria-current={files ? "page" : undefined} href="#files">
                 <Folder />
@@ -227,7 +236,9 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
       </header>
       <main className="wrap">
         {logout.error && <p role="alert">{logout.error.message}</p>}
-        {files ? (
+        {calendar ? (
+          <CalendarPage hash={hash} />
+        ) : files ? (
           <FilesPage grants={grants} key={grants.join(",")} />
         ) : admin ? (
           <UsersPage />
