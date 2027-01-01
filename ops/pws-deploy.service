@@ -1,0 +1,17 @@
+[Unit]
+Description=PrivateWorkSpace develop release deployment
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+StateDirectory=pws-deploy
+StateDirectoryMode=0700
+EnvironmentFile=-/etc/pws-deploy.conf
+ExecStart=/usr/local/sbin/pws-deploy
+TimeoutStartSec=12min
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/privateworkspace
