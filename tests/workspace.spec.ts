@@ -36,6 +36,18 @@ async function setup(
     if (path === "/api/devices") return ok([{ id: "main", name: "Main PC" }]);
     if (path === "/api/devices/main/status") return ok("UNKNOWN");
     if (path === "/api/admin/users") return ok([user]);
+    if (path === "/api/admin/health/summary")
+      return ok({
+        stale: false,
+        latest: {
+          at: Math.floor(Date.now() / 1000),
+          root: 20,
+          usb: 5,
+          checks: { api: true },
+        },
+      });
+    if (path === "/api/calendar/today" || path === "/api/files/recent")
+      return route.fulfill({ status: 428 });
     expect(req.headers()["x-csrf-token"]).toBe("fixture");
     writes.push(path);
     if (path === "/api/auth/logout") {
@@ -233,6 +245,7 @@ test("모바일 Nextcloud 연결, 폴더 조회, 읽기 전용 접근", async ({
   await page.route("**/api/files/**", async (r) => {
     const p = new URL(r.request().url());
     const action = p.pathname.split("/").pop();
+    if (action === "recent") return r.fulfill({ status: 428 });
     if (r.request().method() === "POST")
       expect(r.request().headers()["x-csrf-token"]).toBe("fixture");
     if (action === "confirm") connected = true;
@@ -425,7 +438,10 @@ test("모바일 점검 로그, 장애 복구 이력과 점검 중단 표시", as
     }),
   );
   await page.goto("/");
-  await page.getByRole("link", { name: "서버 상태" }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "서버 상태" })
+    .click();
   await expect(page.getByText("1개 항목 확인 필요")).toBeVisible();
   await expect(page.getByText("웹 1건", { exact: false })).toBeVisible();
   expect(
@@ -436,4 +452,126 @@ test("모바일 점검 로그, 장애 복구 이력과 점검 중단 표시", as
   stale = true;
   await page.getByRole("button", { name: "새로고침" }).click();
   await expect(page.getByText("최신 상태 미확인")).toBeVisible();
+});
+
+test("대시보드에서 오늘 일정과 최근 파일, 서버 상태와 저장 공간을 확인하고 이동", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route("**/api/calendar/today", (r) =>
+    r.fulfill({
+      json: {
+        success: true,
+        data: {
+          items: [
+            {
+              title: "회의",
+              start: "2027-01-02T09:00:00",
+              end: "2027-01-02T10:00:00",
+              allDay: false,
+            },
+            { title: "기념일", allDay: true },
+          ],
+          more: true,
+        },
+      },
+    }),
+  );
+  await page.route("**/api/files/recent", (r) =>
+    r.fulfill({
+      json: {
+        success: true,
+        data: [
+          {
+            path: "사진/가족 #1.jpg",
+            name: "가족 #1.jpg",
+            modified: 1798831560000,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(page.getByText("09:00 – 10:00")).toBeVisible();
+  await expect(page.getByText("종일", { exact: true })).toBeVisible();
+  await expect(page.getByText("1개 항목 정상")).toBeVisible();
+  await expect(page.getByText("20%", { exact: true })).toBeVisible();
+  await expect(page.getByText("5%", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("사진/가족 #1.jpg 다운로드")).toHaveAttribute(
+    "href",
+    "/api/files/download?path=" + encodeURIComponent("사진/가족 #1.jpg"),
+  );
+  for (const [title, href] of [
+    ["서버 상태", "#health"],
+    ["저장 공간 사용량", "#health"],
+    ["오늘의 일정", "#calendar"],
+    ["최근 파일", "#files"],
+  ]) {
+    await expect(
+      page
+        .locator(".overview-grid")
+        .getByRole("link", { name: title, exact: true }),
+    ).toHaveAttribute("href", href);
+  }
+  await page.setViewportSize({ width: 360, height: 820 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+});
+test("미연결 계정 안내와 오래된 점검 결과를 구분", async ({ page }) => {
+  await setup(page);
+  await page.route("**/api/admin/health/summary", (r) =>
+    r.fulfill({
+      json: {
+        success: true,
+        data: {
+          latest: { at: 1, checks: { api: true }, usb: -1, root: 90 },
+          stale: true,
+        },
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(
+    page.getByText("최신 상태 미확인", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("미확인", { exact: true })).toBeVisible();
+  await expect(page.getByText("캘린더 연결", { exact: true })).toHaveAttribute(
+    "href",
+    "#calendar",
+  );
+  await expect(page.getByText("Nextcloud 연결")).toHaveAttribute(
+    "href",
+    "#files",
+  );
+});
+test("회원은 허용된 파일 카드만 조회하고 소유자 요약은 요청하지 않음", async ({
+  page,
+}) => {
+  await setup(page, "MEMBER", ["FILE_READ"]);
+  const calls: string[] = [];
+  page.on("request", (req) => {
+    if (/calendar\/today|admin\/health|files\/recent/.test(req.url()))
+      calls.push(new URL(req.url()).pathname);
+  });
+  await page.goto("/");
+  await expect(page.getByText("Nextcloud 연결")).toBeVisible();
+  expect(calls).toEqual(["/api/files/recent"]);
+  await expect(page.getByText("오늘의 일정")).toHaveCount(0);
+  await expect(page.getByText("저장 공간 사용량")).toHaveCount(0);
+});
+test("파일 조회 오류가 일정 빈 상태와 컴퓨터 켜기 기능에 영향을 주지 않음", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route("**/api/calendar/today", (r) =>
+    r.fulfill({ json: { success: true, data: { items: [], more: false } } }),
+  );
+  await page.route("**/api/files/recent", (r) => r.fulfill({ status: 502 }));
+  await page.goto("/");
+  await expect(page.getByText("오늘은 등록된 일정이 없어요.")).toBeVisible();
+  await expect(page.getByText("정보를 불러오지 못했어요.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "컴퓨터 켜기", exact: true }),
+  ).toBeEnabled();
 });
