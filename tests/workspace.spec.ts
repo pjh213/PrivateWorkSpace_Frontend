@@ -317,3 +317,69 @@ test("파일 업로드와 비밀번호 공유 및 삭제 확인", async ({ page 
   await page.getByLabel("a.txt 삭제").click();
   await expect.poll(() => writes).toEqual(["upload", "share", "delete"]);
 });
+
+test("회원은 캘린더 주소로 접근해도 소유자 화면이 보이지 않음", async ({
+  page,
+}) => {
+  await setup(page, "MEMBER", ["FILE_READ"]);
+  await page.goto("/#calendar");
+  await expect(page.getByRole("heading", { name: "대시보드" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "캘린더" })).toHaveCount(0);
+});
+test("다른 Google 계정 승인 시 재연결 안내", async ({ page }) => {
+  await setup(page);
+  await page.route("**/api/calendar/status", (r) =>
+    r.fulfill({ json: { success: true, data: false } }),
+  );
+  await page.goto("/#calendar-mismatch");
+  await expect(page.getByRole("alert")).toContainText("같은 계정");
+  await expect(page.getByText("Google 계정으로 연결")).toBeVisible();
+});
+test("모바일에서 종일 일정 생성, 수정, 삭제와 월 이동", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await setup(page);
+  let item: Record<string, unknown> | null = null;
+  const writes: string[] = [];
+  await page.route("**/api/calendar/**", async (r) => {
+    const req = r.request();
+    const url = new URL(req.url());
+    const ok = (data: unknown) => r.fulfill({ json: { success: true, data } });
+    if (url.pathname.endsWith("/status")) return ok(true);
+    if (req.method() === "GET")
+      return ok({ items: item ? [item] : [], next: "" });
+    expect(req.headers()["x-csrf-token"]).toBe("fixture");
+    if (req.method() !== "POST")
+      expect(req.headers()["if-match"]).toBe('"123"');
+    writes.push(req.method());
+    item =
+      req.method() === "DELETE"
+        ? null
+        : { ...req.postDataJSON(), id: "abc", etag: '"123"' };
+    return ok(true);
+  });
+  await page.goto("/#calendar");
+  await expect(page.getByText("등록된 일정이 없어요.")).toBeVisible();
+  await page.getByText("일정 추가").click();
+  await page.getByLabel("제목").fill("휴가");
+  await page.getByLabel("종일").check();
+  await page.getByText("저장").click();
+  await expect(page.getByText("휴가", { exact: true })).toBeVisible();
+  expect(item).toMatchObject({ allDay: true });
+  await page.getByText("수정", { exact: true }).click();
+  await page.getByLabel("제목").fill("여행");
+  await page.getByText("저장").click();
+  await expect(page.getByText("여행", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  page.once("dialog", (d) => d.accept());
+  await page.getByText("삭제", { exact: true }).click();
+  await expect(page.getByText("등록된 일정이 없어요.")).toBeVisible();
+  expect(writes).toEqual(["POST", "PUT", "DELETE"]);
+  const heading = page.locator(".month h2");
+  const before = await heading.innerText();
+  await page.getByLabel("다음 달").click();
+  await expect(heading).not.toHaveText(before);
+  await page.getByLabel("이전 달").click();
+  await expect(heading).toHaveText(before);
+});
