@@ -6,6 +6,7 @@ import {
   useMutation,
 } from "@tanstack/react-query";
 import {
+  Folder,
   Layers,
   LayoutDashboard,
   Users,
@@ -31,6 +32,7 @@ import {
   type Permission,
 } from "./api";
 import { Sky } from "./Sky";
+import { FilesPage } from "./FilesPage";
 import { Devices } from "./Devices";
 import { UsersPage } from "./UsersPage";
 
@@ -163,6 +165,8 @@ function Summary({ open }: { open: () => void }) {
 function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
   const owner = role === "OWNER";
   const [hash, setHash] = useState(location.hash);
+  const hasFiles = grants.some((g) => g.startsWith("FILE_"));
+  const files = hasFiles && hash === "#files";
   const admin = owner && hash === "#users";
   useEffect(() => {
     const navigate = () => setHash(location.hash);
@@ -185,10 +189,19 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
         <div className="wrap">
           <Brand />
           <nav>
-            <a aria-current={!admin ? "page" : undefined} href="#home">
+            <a
+              aria-current={!admin && !files ? "page" : undefined}
+              href="#home"
+            >
               <LayoutDashboard />
               대시보드
             </a>
+            {hasFiles && (
+              <a aria-current={files ? "page" : undefined} href="#files">
+                <Folder />
+                파일
+              </a>
+            )}
             {owner && (
               <a aria-current={admin ? "page" : undefined} href="#users">
                 <Users />
@@ -214,7 +227,9 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
       </header>
       <main className="wrap">
         {logout.error && <p role="alert">{logout.error.message}</p>}
-        {admin ? (
+        {files ? (
+          <FilesPage grants={grants} key={grants.join(",")} />
+        ) : admin ? (
           <UsersPage />
         ) : (
           <>
@@ -264,7 +279,10 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
                 <p>현재 부여된 권한이 없어요.</p>
               )}
               {grants.some((p) => p.startsWith("FILE_")) && (
-                <p>파일 권한은 저장소 연결 후 사용할 수 있어요.</p>
+                <a href="#files">
+                  <Folder />내 파일 열기
+                  <ArrowUpRight />
+                </a>
               )}
             </section>
           </>

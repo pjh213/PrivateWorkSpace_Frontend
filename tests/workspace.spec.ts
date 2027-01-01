@@ -215,3 +215,105 @@ test("CSRF 발급 전에 세션이 만료되면 WOL을 전송하지 않고 다�
   await expect(page.getByText("Google로 로그인")).toBeVisible();
   expect(writes).toHaveLength(0);
 });
+
+test("파일 권한이 없으면 주소로 이동해도 연결 화면이 보이지 않음", async ({
+  page,
+}) => {
+  await setup(page, "MEMBER", ["DEVICE_WAKE"]);
+  await page.goto("/#files");
+  await expect(page.getByRole("heading", { name: "대시보드" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "파일", exact: true }),
+  ).toHaveCount(0);
+});
+test("모바일 Nextcloud 연결, 폴더 조회, 읽기 전용 접근", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await setup(page, "MEMBER", ["FILE_READ"]);
+  let connected = false;
+  await page.route("**/api/files/**", async (r) => {
+    const p = new URL(r.request().url());
+    const action = p.pathname.split("/").pop();
+    if (r.request().method() === "POST")
+      expect(r.request().headers()["x-csrf-token"]).toBe("fixture");
+    if (action === "confirm") connected = true;
+    if (action === "disconnect") connected = false;
+    const data =
+      action === "account"
+        ? { name: connected ? "sample" : null, pending: false }
+        : action === "connect"
+          ? "https://example.org/login/v2/flow/demo"
+          : action === "list"
+            ? [
+                p.searchParams.get("path")
+                  ? { name: "여름 사진.jpg", folder: false, size: 12 }
+                  : { name: "사진", folder: true, size: 0 },
+              ]
+            : true;
+    await r.fulfill({ json: { success: true, data } });
+  });
+  await page.goto("/");
+  await page.getByRole("link", { name: "파일", exact: true }).click();
+  await page.getByText("계정 연결 시작").click();
+  await expect(page.getByText("Nextcloud에서 승인")).toHaveAttribute(
+    "rel",
+    "noreferrer",
+  );
+  await page.getByText("승인 완료 확인").click();
+  await page.getByRole("button", { name: "사진" }).click();
+  await expect(
+    page.getByRole("link", { name: "여름 사진.jpg 다운로드" }),
+  ).toHaveAttribute("href", /download/);
+  await expect(
+    page.getByRole("button", { name: /업로드|삭제|공유/ }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await page.getByText("연결 해제").click();
+  await expect(page.getByText("계정 연결 시작")).toBeVisible();
+});
+test("파일 업로드와 비밀번호 공유 및 삭제 확인", async ({ page }) => {
+  await setup(page);
+  const writes: string[] = [];
+  await page.route("**/api/files/**", async (r) => {
+    const req = r.request();
+    const action = new URL(req.url()).pathname.split("/").pop()!;
+    if (req.method() !== "GET") {
+      writes.push(action);
+      expect(req.headers()["x-csrf-token"]).toBe("fixture");
+    }
+    if (action === "upload") {
+      expect(req.method()).toBe("PUT");
+      expect(req.postData()).toBe("hello");
+    }
+    if (action === "share") expect(req.postDataJSON().path).toBe("a.txt");
+    const data =
+      action === "account"
+        ? { name: "user", pending: false }
+        : action === "list"
+          ? [{ name: "a.txt", size: 5, folder: false }]
+          : action === "share"
+            ? "https://example.org/s/sample"
+            : true;
+    await r.fulfill({ json: { success: true, data } });
+  });
+  await page.goto("/#files");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "b.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("hello"),
+  });
+  await expect(page.getByText("b.txt 업로드 완료")).toBeVisible();
+  await page.getByLabel("a.txt 공유").click();
+  await page.getByLabel("공유 비밀번호").fill("sample-pass-123");
+  await page.getByText("링크 만들기").click();
+  await expect(page.getByLabel("공유 주소")).toHaveValue(
+    "https://example.org/s/sample",
+  );
+  page.once("dialog", (d) => d.dismiss());
+  await page.getByLabel("a.txt 삭제").click();
+  expect(writes).toEqual(["upload", "share"]);
+  page.once("dialog", (d) => d.accept());
+  await page.getByLabel("a.txt 삭제").click();
+  await expect.poll(() => writes).toEqual(["upload", "share", "delete"]);
+});
