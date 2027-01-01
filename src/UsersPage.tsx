@@ -1,0 +1,230 @@
+import { useState, useRef, useEffect } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Search, RefreshCw, Users, ChevronRight, X, Check } from "lucide-react";
+import {
+  change,
+  membersQuery,
+  client,
+  labels,
+  permissions,
+  type Permission,
+  type Member,
+} from "./api";
+
+const statusText = { PENDING: "승인 대기", ACTIVE: "활성", BLOCKED: "차단" };
+const created = (user: Member) =>
+  new Date(user.createdAt).toLocaleDateString("ko-KR");
+function Editor({ user, close }: { user: Member; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [selected, setSelected] = useState(user.permissions);
+  const [blocking, setBlocking] = useState(false);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  const update = useMutation({
+    mutationFn: (
+      value: { permissions: Permission[] } | { status: "ACTIVE" | "BLOCKED" },
+    ) =>
+      change<Member>(
+        "admin/users/" +
+          user.id +
+          ("/" + ("status" in value ? "status" : "permissions")),
+        "PUT",
+        value,
+      ),
+    onSuccess: (updated) => {
+      client.setQueryData<Member[]>(membersQuery.queryKey, (list) =>
+        list?.map((u) => (u.id === updated.id ? updated : u)),
+      );
+      void client.invalidateQueries({ queryKey: membersQuery.queryKey });
+      close();
+    },
+  });
+  const active = user.status === "ACTIVE";
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!update.isPending) close();
+      }}
+      aria-labelledby="editor-title"
+    >
+      <div className="row">
+        <h2 id="editor-title">
+          {blocking ? "회원 차단" : active ? "권한 편집" : "회원 승인"}
+        </h2>
+        <button disabled={update.isPending} onClick={close} aria-label="닫기">
+          <X />
+        </button>
+      </div>
+      <code>{user.id}</code>
+      {blocking ? (
+        <p>이 회원의 권한을 모두 회수하고 다음 요청부터 접근을 차단할까요?</p>
+      ) : active ? (
+        <fieldset disabled={update.isPending}>
+          <legend>허용할 기능</legend>
+          {permissions.map((p) => (
+            <label key={p}>
+              {labels[p]}
+              <input
+                type="checkbox"
+                checked={selected.includes(p)}
+                onChange={(e) =>
+                  setSelected(
+                    e.target.checked
+                      ? [...selected, p]
+                      : selected.filter((v) => v !== p),
+                  )
+                }
+              />
+            </label>
+          ))}
+          <p>
+            파일 기능은 저장소 연결 후 사용할 수 있어요. 컴퓨터 켜기는 상태
+            조회와 별개로 허용돼요.
+          </p>
+        </fieldset>
+      ) : (
+        <p>
+          신청자에게 받은 ID와 일치하는지 확인하세요. 승인하면 파일
+          조회·업로드·삭제 권한이 부여돼요.
+        </p>
+      )}
+      {update.error && <p role="alert">{update.error.message}</p>}
+      <footer>
+        {blocking ? (
+          <>
+            <button
+              disabled={update.isPending}
+              onClick={() => setBlocking(false)}
+            >
+              취소
+            </button>
+            <button
+              disabled={update.isPending}
+              className="danger"
+              onClick={() => update.mutate({ status: "BLOCKED" })}
+            >
+              차단 확인
+            </button>
+          </>
+        ) : (
+          <>
+            {user.status !== "BLOCKED" && (
+              <button
+                className="warn"
+                disabled={update.isPending}
+                onClick={() => setBlocking(true)}
+              >
+                차단
+              </button>
+            )}
+            <button
+              className="primary"
+              disabled={update.isPending}
+              onClick={() =>
+                update.mutate(
+                  active ? { permissions: selected } : { status: "ACTIVE" },
+                )
+              }
+            >
+              <Check />
+              {active
+                ? "권한 저장"
+                : user.status === "BLOCKED"
+                  ? "다시 승인"
+                  : "승인"}
+            </button>
+          </>
+        )}
+      </footer>
+    </dialog>
+  );
+}
+
+export function UsersPage() {
+  const query = useQuery(membersQuery);
+  const [filter, setFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<Member>();
+  const list = (query.data ?? []).filter(
+    (u) =>
+      (filter === "ALL" || filter === u.status) &&
+      u.id.includes(search.trim().toLowerCase()),
+  );
+  return (
+    <>
+      <div className="intro row">
+        <div>
+          <small>ACCESS CONTROL</small>
+          <h1>회원 관리</h1>
+        </div>
+        <button disabled={query.isFetching} onClick={() => query.refetch()}>
+          <RefreshCw />
+          새로고침
+        </button>
+      </div>
+      <section className="panel members">
+        <div className="row filters">
+          <div>
+            {Object.entries({ ALL: "전체", ...statusText }).map(([k, v]) => (
+              <button
+                key={k}
+                aria-pressed={filter === k}
+                onClick={() => setFilter(k)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          <label>
+            <Search />
+            <input
+              type="search"
+              aria-label="신청 ID 검색"
+              placeholder="신청 ID 검색"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+        </div>
+        {query.isError ? (
+          <p role="alert">{query.error.message}</p>
+        ) : query.isPending ? (
+          <p>목록을 불러오는 중…</p>
+        ) : list.length ? (
+          <div>
+            {list.map((user) => (
+              <button
+                className="member"
+                key={user.id}
+                onClick={() => setEditing(user)}
+              >
+                <span className={user.status}>{statusText[user.status]}</span>
+                <code>{user.id}</code>
+                <span>{created(user)} 신청</span>
+                <ChevronRight />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="empty">
+            <Users />
+            <h3>
+              {query.data.length
+                ? "일치하는 회원이 없어요"
+                : "아직 가입 신청이 없어요"}
+            </h3>
+            <p>
+              {query.data.length
+                ? "검색어와 상태 필터를 확인하세요."
+                : "새 사용자가 Google로 로그인하면 이곳에서 승인할 수 있어요."}
+            </p>
+          </div>
+        )}
+      </section>
+      {editing && <Editor user={editing} close={() => setEditing(undefined)} />}
+    </>
+  );
+}
