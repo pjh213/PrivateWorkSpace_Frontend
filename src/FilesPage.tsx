@@ -78,6 +78,12 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
   }
   const disconnect = () =>
     run(async () => {
+      if (
+        !window.confirm(
+          "모든 기기에서 Nextcloud 연결을 해제할까요? 다시 사용하려면 승인이 필요해요.",
+        )
+      )
+        return;
       await change("files/disconnect", "POST");
       navigate("");
       setLogin("");
@@ -122,8 +128,8 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
             </i>
             <h3>내 Nextcloud 계정 연결</h3>
             <p>
-              새 탭에서 본인의 일반 계정으로 승인을 마친 뒤 돌아와 주세요. 이
-              웹사이트에서 로그아웃하면 다시 연결해야 해요.
+              새 탭에서 본인의 일반 계정으로 승인해 주세요. 연결 정보는 서버에
+              암호화해 저장하고 다음 Google 로그인 때 자동으로 연결해요.
             </p>
             {!login && !account.data.pending ? (
               <button
