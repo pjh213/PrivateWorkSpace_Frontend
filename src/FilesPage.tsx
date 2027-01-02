@@ -14,7 +14,12 @@ import {
 } from "lucide-react";
 import { change, read, ApiError, type Permission } from "./api";
 
-type Account = { name: string | null; pending: boolean };
+type StorageInfo = { login: string; quotaGb: number; needsPassword: boolean };
+type Account = {
+  name: string | null;
+  pending: boolean;
+  storage?: StorageInfo | null;
+};
 type Entry = { name: string; folder: boolean; size: number };
 const url = (action: string, path: string) =>
   "files/" + action + "?path=" + encodeURIComponent(path);
@@ -22,6 +27,7 @@ const url = (action: string, path: string) =>
 function explain(error: unknown) {
   if (error instanceof ApiError) {
     const messages: Record<number, string> = {
+      422: "다른 계정으로 승인했어요. Nextcloud에서 로그아웃한 뒤 배정된 ID로 다시 연결하세요.",
       409: "같은 이름의 파일 또는 폴더가 있어요.",
       412: "같은 이름의 파일이 있어요. 이름을 바꿔서 다시 시도하세요.",
       413: "파일 하나당 100 MiB까지 올릴 수 있어요.",
@@ -49,6 +55,7 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
     staleTime: 0,
   });
   const name = account.data?.name;
+  const storage = account.data?.storage;
   const canRead = grants.includes("FILE_READ");
   const list = useQuery({
     queryKey: ["nc-list", name, path],
@@ -109,6 +116,7 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
         <div>
           <small>NEXTCLOUD</small>
           <h1>내 파일</h1>
+          {storage && <small>저장 한도 {storage.quotaGb} GB</small>}
         </div>
         {name && (
           <button disabled={busy} onClick={disconnect}>
@@ -121,12 +129,101 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
           <p>연결 확인 중…</p>
         ) : account.error ? (
           <p role="alert">{explain(account.error)}</p>
+        ) : storage?.needsPassword ? (
+          <form
+            className="connect first-password"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const values = new FormData(form);
+              const password = values.get("password");
+              if (!password || password !== values.get("repeat")) {
+                setNotice("두 비밀번호가 일치하지 않아요.");
+                return;
+              }
+              run(async () => {
+                try {
+                  await change("files/setup", "POST", { password });
+                } catch (error) {
+                  if (error instanceof ApiError && error.status === 409)
+                    await account.refetch();
+                  if (error instanceof ApiError && error.status === 502) {
+                    setNotice(
+                      "설정에 실패했어요. 더 긴 비밀번호로 시도하거나 관리자에게 문의하세요.",
+                    );
+                    return;
+                  }
+                  throw error;
+                }
+                form.reset();
+                await account.refetch();
+                setNotice(
+                  "비밀번호를 설정했어요. 이제 배정된 ID로 연결하세요.",
+                );
+              });
+            }}
+          >
+            <i className="icon">
+              <Cloud />
+            </i>
+            <h3>Nextcloud 비밀번호 설정</h3>
+            <p>
+              처음 한 번만 설정해요. Google과 다른 비밀번호를 14자 이상
+              입력하세요.
+            </p>
+            <label>
+              내 Nextcloud ID
+              <input autoComplete="username" readOnly value={storage.login} />
+            </label>
+            <label>
+              새 비밀번호
+              <input
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={14}
+                maxLength={128}
+              />
+            </label>
+            <label>
+              비밀번호 확인
+              <input
+                name="repeat"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={14}
+                maxLength={128}
+              />
+            </label>
+            <button className="cloud-primary" disabled={busy}>
+              비밀번호 설정
+            </button>
+          </form>
         ) : !name ? (
           <div className="connect">
             <i className="icon">
               <Cloud />
             </i>
             <h3>내 Nextcloud 계정 연결</h3>
+            {storage && (
+              <div className="assigned-id">
+                배정된 Nextcloud ID<code>{storage.login}</code>
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(storage.login);
+                      setNotice("ID를 복사했어요.");
+                    } catch {
+                      setNotice("위 ID를 직접 복사해 주세요.");
+                    }
+                  }}
+                >
+                  ID 복사
+                </button>
+              </div>
+            )}
             <p>
               새 탭에서 본인의 일반 계정으로 승인해 주세요. 연결 정보는 서버에
               암호화해 저장하고 다음 Google 로그인 때 자동으로 연결해요.
@@ -164,6 +261,10 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
                         setLogin("");
                         await account.refetch();
                       } catch (e) {
+                        if (e instanceof ApiError && e.status === 422) {
+                          setLogin("");
+                          await account.refetch();
+                        }
                         if (e instanceof ApiError && e.status === 404) {
                           setNotice(
                             "승인을 마친 뒤 다시 확인해 주세요. 승인 화면이 없으면 취소 후 다시 시작하세요.",

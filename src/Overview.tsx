@@ -274,20 +274,23 @@ function Server() {
 }
 export function Overview({
   owner,
+  canCalendar,
   canRead,
 }: {
   owner: boolean;
+  canCalendar: boolean;
   canRead: boolean;
 }) {
-  if (!owner && !canRead) return null;
+  if (!owner && !canCalendar && !canRead) return null;
   return (
-    <div className={"overview-grid" + (owner ? "" : " member-overview")}>
-      {owner && (
-        <>
-          <Server />
-          <Today />
-        </>
-      )}
+    <div
+      className={
+        "overview-grid" +
+        (owner || (canCalendar && canRead) ? "" : " member-overview")
+      }
+    >
+      {owner && <Server />}
+      {canCalendar && <Today />}
       {canRead && <RecentFiles />}
     </div>
   );
