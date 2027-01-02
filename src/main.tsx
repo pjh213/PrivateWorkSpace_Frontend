@@ -34,6 +34,7 @@ import {
   type Permission,
 } from "./api";
 import { Sky } from "./Sky";
+import { Overview } from "./Overview";
 import { HealthPage } from "./HealthPage";
 import { CalendarPage } from "./CalendarPage";
 import { FilesPage } from "./FilesPage";
@@ -186,9 +187,15 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
       location.replace("/");
     },
   });
-  const today = new Intl.DateTimeFormat("ko-KR", { dateStyle: "full" }).format(
-    new Date(),
-  );
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const today = new Intl.DateTimeFormat("ko-KR", {
+    dateStyle: "full",
+    timeZone: "Asia/Seoul",
+  }).format(now);
   return (
     <div className="shell">
       <header>
@@ -264,6 +271,7 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
               </div>
               <span>{today}</span>
             </div>
+            <Overview owner={owner} canRead={grants.includes("FILE_READ")} />
             <div className="dashboard">
               <Devices grants={grants} />
               {owner ? (

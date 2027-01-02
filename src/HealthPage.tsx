@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { read } from "./api";
 
-const titles: Record<string, string> = {
+export const titles: Record<string, string> = {
   website: "웹사이트 HTTPS",
   api: "로그인 보호 API",
   backend: "Spring Boot",
@@ -31,7 +31,7 @@ const titles: Record<string, string> = {
   usbSpace: "외장 SSD 여유",
   gap: "점검 공백",
 };
-type Sample = {
+export type Sample = {
   at: number;
   checks: Record<string, boolean>;
   root: number;
