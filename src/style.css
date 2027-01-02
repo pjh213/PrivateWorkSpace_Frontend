@@ -728,7 +728,7 @@ footer {
 }
 .calendar-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
   align-items: start;
 }
@@ -756,34 +756,72 @@ footer {
   gap: 4px;
   margin: 24px 0;
 }
-.date-grid span {
+.date-grid > span {
   text-align: center;
-  padding-bottom: 10px;
+  padding-bottom: 6px;
   color: var(--muted);
   font-size: 0.9rem;
 }
-.date-grid button {
-  height: 60px;
-  justify-content: center;
-  position: relative;
+.date-grid > button {
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  gap: 3px;
+  min-height: 104px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  text-align: left;
 }
-.date-grid > :nth-child(7n + 1) {
-  color: #b84562;
+.day-number {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
 }
-.date-grid button[aria-current] {
-  box-shadow: inset 0 0 0 1px var(--accent);
+.day-number small {
+  color: var(--accent);
+  font-size: 0.74rem;
+}
+.date-grid > :nth-child(7n) {
+  color: #3064a9;
+}
+.date-grid > :nth-child(7n + 1),
+.date-grid button[data-holiday],
+.holiday-name {
+  color: #b12f49;
+}
+.date-grid button[aria-current] .day-number {
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 3px;
 }
 .date-grid button[aria-pressed="true"] {
-  background: var(--accent);
-  color: white;
+  background: #f4f3ff;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
-.date-grid i {
-  position: absolute;
-  bottom: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  width: 5px;
-  height: 5px;
+.date-grid .holiday-name,
+.event-band {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.event-band {
+  background: #ebe8ff;
+  color: #403593;
+  border-radius: 4px;
+  padding: 1px 4px;
+  border-left: 3px solid #8172e4;
+}
+.event-band[data-all-day="true"] {
+  background: #dcf5ee;
+  color: #125c50;
+  border-color: #279482;
+}
+.agenda .holiday-name {
+  display: block;
+  margin: 8px 0;
 }
 .agenda article {
   border-top: 1px solid var(--line);
@@ -835,9 +873,6 @@ footer {
   }
 }
 @media (max-width: 930px) {
-  .calendar-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
   header .wrap {
     flex-wrap: wrap;
   }
@@ -857,17 +892,10 @@ footer {
   .date-grid {
     gap: 2px;
   }
-  .date-grid button {
-    height: 43px;
-    padding: 0;
-  }
-  .date-grid i {
-    bottom: 4px;
-  }
   .month h2 {
     font-size: 1.15rem;
   }
-  .month button {
+  .month .row button {
     padding: 6px;
   }
   .month,
@@ -1385,4 +1413,32 @@ dialog code {
 .member-label strong + code {
   color: var(--muted);
   font-size: 0.82rem;
+}
+
+@media (max-width: 850px) {
+  .date-grid > button {
+    padding: 3px 1px;
+    border-radius: 6px;
+    min-height: 78px;
+  }
+  .date-grid .holiday-name,
+  .event-band {
+    font-size: clamp(10px, 2.8vw, 13px);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+  .event-band {
+    padding: 1px;
+    border-left-width: 2px;
+  }
+  .day-number {
+    font-size: 0.82rem;
+  }
+  .day-number small {
+    font-size: 0.65rem;
+  }
 }

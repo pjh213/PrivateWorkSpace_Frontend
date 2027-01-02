@@ -1,3 +1,4 @@
+import * as holidays from "@hyunbinseo/holidays-kr/all";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -26,6 +27,19 @@ type Item = Draft & {
   readOnly: boolean;
 };
 type Page = { items: Item[]; next: string };
+
+const holidayYears: Partial<Record<string, Record<string, readonly string[]>>> =
+  holidays;
+const characters = new Intl.Segmenter("ko", { granularity: "grapheme" });
+function shortTitle(title: string) {
+  let label = "";
+  let length = 0;
+  for (const { segment } of characters.segment(title || "(제목 없음)")) {
+    if (++length > 8) break;
+    label += segment;
+  }
+  return label;
+}
 
 const messages: Record<string, string> = {
   "calendar-mismatch":
@@ -238,7 +252,10 @@ export function CalendarPage({ hash }: { hash: string }) {
     staleTime: 0,
     refetchInterval: 60000,
   });
-  const entries = list.data ?? [];
+  const calendar = holidayYears["y" + year];
+  const holidayName = (date: string) =>
+    calendar?.[date]?.join(" · ").replace(/^1월 1일$/, "신정");
+  const entries = status.data ? (list.data ?? []) : [];
   const selected = entries.filter((item) => covers(item, day));
   const expired = list.error instanceof ApiError && list.error.status === 428;
   const connected = status.data && !expired;
@@ -314,49 +331,85 @@ export function CalendarPage({ hash }: { hash: string }) {
             Google 계정으로 연결
           </button>
         </section>
-      ) : (
-        <div className="calendar-layout">
-          <section className="panel month">
-            <div className="row">
-              <h2>
-                {year}년 {m}월
-              </h2>
-              <div>
-                <button aria-label="이전 달" onClick={() => move(-1)}>
-                  <ChevronLeft />
-                </button>
-                <button onClick={() => select(today)}>오늘</button>
-                <button aria-label="다음 달" onClick={() => move(1)}>
-                  <ChevronRight />
-                </button>
-              </div>
+      ) : null}
+      <div className="calendar-layout">
+        <section className="panel month">
+          <div className="row">
+            <h2>
+              {year}년 {m}월
+            </h2>
+            <div>
+              <button aria-label="이전 달" onClick={() => move(-1)}>
+                <ChevronLeft />
+              </button>
+              <button onClick={() => select(today)}>오늘</button>
+              <button aria-label="다음 달" onClick={() => move(1)}>
+                <ChevronRight />
+              </button>
             </div>
-            <div className="date-grid">
-              {[..."일월화수목금토"].map((d) => (
-                <span key={d}>{d}</span>
-              ))}
-              {Array.from({ length: first }, (_, i) => (
-                <div key={i} />
-              ))}
-              {Array.from({ length: days }, (_, i) => {
-                const date = month + "-" + String(i + 1).padStart(2, "0");
-                const count = entries.filter((e) => covers(e, date)).length;
-                return (
-                  <button
-                    key={date}
-                    aria-label={date + " 일정 " + count + "개"}
-                    aria-pressed={date === day}
-                    aria-current={date === today ? "date" : undefined}
-                    onClick={() => select(date)}
-                  >
+          </div>
+          <div className="date-grid">
+            {[..."일월화수목금토"].map((d) => (
+              <span key={d}>{d}</span>
+            ))}
+            {Array.from({ length: first }, (_, i) => (
+              <div key={i} />
+            ))}
+            {Array.from({ length: days }, (_, i) => {
+              const date = month + "-" + String(i + 1).padStart(2, "0");
+              const items = connected
+                ? entries.filter((e) => covers(e, date))
+                : [];
+              const preview = items.slice(0, 3);
+              const holiday = holidayName(date);
+              const label = [
+                date,
+                holiday,
+                "일정 " + items.length + "개",
+                ...preview.map((item) => item.title || "(제목 없음)"),
+              ]
+                .filter(Boolean)
+                .join(" ");
+              return (
+                <button
+                  key={date}
+                  aria-label={label}
+                  title={label}
+                  data-holiday={holiday || undefined}
+                  aria-pressed={date === day}
+                  aria-current={date === today ? "date" : undefined}
+                  onClick={() => select(date)}
+                >
+                  <span className="day-number">
                     {i + 1}
-                    {!!count && <i />}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="row">
-              <p>기본 캘린더 · 한국 시간</p>
+                    {items.length > 3 && <small>+{items.length - 3}</small>}
+                  </span>
+                  {holiday && (
+                    <span className="holiday-name">
+                      {holiday
+                        .replace(/^대체공휴일\(.*\)$/, "대체휴일")
+                        .replace(/^(설날|추석) (전날|다음 날)$/, "$1 연휴")}
+                    </span>
+                  )}
+                  {preview.map((item) => (
+                    <span
+                      key={item.id}
+                      className="event-band"
+                      data-all-day={item.allDay}
+                    >
+                      {shortTitle(item.title)}
+                    </span>
+                  ))}
+                </button>
+              );
+            })}
+          </div>
+          <div className="row">
+            <p>
+              한국 시간 ·{" "}
+              {calendar ? "대한민국 공휴일" : "해당 연도 공휴일 정보 없음"}
+            </p>
+            {connected && (
               <button
                 aria-label="일정 새로고침"
                 disabled={list.isFetching}
@@ -368,13 +421,15 @@ export function CalendarPage({ hash }: { hash: string }) {
                 <RefreshCw />
                 새로고침
               </button>
-            </div>
-          </section>
-          <section className="panel agenda">
-            <div className="row">
-              <h3>
-                {m}월 {Number(day.slice(-2))}일
-              </h3>
+            )}
+          </div>
+        </section>
+        <section className="panel agenda">
+          <div className="row">
+            <h3>
+              {m}월 {Number(day.slice(-2))}일
+            </h3>
+            {connected && (
               <button
                 disabled={busy}
                 className="primary"
@@ -383,61 +438,64 @@ export function CalendarPage({ hash }: { hash: string }) {
                 <Plus />
                 일정 추가
               </button>
-            </div>
-            {list.error ? (
-              <p role="alert">{errorText(list.error)}</p>
-            ) : list.isPending ? (
-              <p>일정 조회 중…</p>
-            ) : !selected.length ? (
-              <p>등록된 일정이 없어요.</p>
-            ) : (
-              selected.map((item) => (
-                <article key={item.id}>
-                  <strong>
-                    {duration(item)}
-                    {item.recurring ? " · 반복" : ""}
-                  </strong>
-                  <h3>{item.title || "(제목 없음)"}</h3>
-                  {item.location && (
-                    <p>
-                      <MapPin /> {item.location}
-                    </p>
-                  )}
-                  {item.readOnly ? (
-                    <p>읽기 전용</p>
-                  ) : (
-                    <div>
-                      <button disabled={busy} onClick={() => edit({ item })}>
-                        <Pencil />
-                        수정
-                      </button>
-                      <button
-                        disabled={busy}
-                        onClick={() => {
-                          if (
-                            confirm(
-                              (item.title || "이 일정") +
-                                (item.recurring ? "의 이번 일정만" : "을") +
-                                " 삭제할까요?",
-                            )
-                          )
-                            void run(async () => {
-                              await save(item);
-                              await list.refetch();
-                            });
-                        }}
-                      >
-                        <Trash2 />
-                        삭제
-                      </button>
-                    </div>
-                  )}
-                </article>
-              ))
             )}
-          </section>
-        </div>
-      )}
+          </div>
+          {holidayName(day) && (
+            <strong className="holiday-name">{holidayName(day)}</strong>
+          )}
+          {!connected ? null : list.error ? (
+            <p role="alert">{errorText(list.error)}</p>
+          ) : list.isPending ? (
+            <p>일정 조회 중…</p>
+          ) : !selected.length ? (
+            <p>등록된 일정이 없어요.</p>
+          ) : (
+            selected.map((item) => (
+              <article key={item.id}>
+                <strong>
+                  {duration(item)}
+                  {item.recurring ? " · 반복" : ""}
+                </strong>
+                <h3>{item.title || "(제목 없음)"}</h3>
+                {item.location && (
+                  <p>
+                    <MapPin /> {item.location}
+                  </p>
+                )}
+                {item.readOnly ? (
+                  <p>읽기 전용</p>
+                ) : (
+                  <div>
+                    <button disabled={busy} onClick={() => edit({ item })}>
+                      <Pencil />
+                      수정
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            (item.title || "이 일정") +
+                              (item.recurring ? "의 이번 일정만" : "을") +
+                              " 삭제할까요?",
+                          )
+                        )
+                          void run(async () => {
+                            await save(item);
+                            await list.refetch();
+                          });
+                      }}
+                    >
+                      <Trash2 />
+                      삭제
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))
+          )}
+        </section>
+      </div>
       {editor && connected && (
         <Editor
           day={day}
