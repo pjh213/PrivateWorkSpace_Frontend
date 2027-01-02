@@ -1379,3 +1379,48 @@ footer {
 dialog code {
   overflow-wrap: anywhere;
 }
+.member-identity,
+.member-identity label,
+.member-label {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.member-identity label {
+  font-weight: 650;
+  font-size: 0.94rem;
+}
+.member-identity small {
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.member-identity input {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  font: inherit;
+  font-weight: 450;
+}
+.member-identity input[readonly] {
+  background: #f5f6fb;
+  color: var(--muted);
+}
+.member-identity input[aria-invalid="true"] {
+  border-color: #bd3944;
+}
+.member-label {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.member-label strong {
+  font-size: 1rem;
+  color: #272540;
+}
+.member-label strong + code {
+  color: var(--muted);
+  font-size: 0.82rem;
+}

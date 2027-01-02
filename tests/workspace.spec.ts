@@ -691,3 +691,35 @@ test("Nextcloud 차단 실패는 모바일에서도 보이고 재시도할 수 �
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(pending).toBe(false);
 });
+
+test("회원 이름과 로그인 ID 지정, 검색 및 기존 로그인 유지", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/#users");
+  await page.getByText(id).click();
+  const approve = page.getByRole("button", { name: "승인", exact: true });
+  await page.getByLabel("회원 표시 이름").fill("여름");
+  const login = page.getByLabel("Nextcloud 로그인 ID");
+  await login.fill("../test");
+  await expect(approve).toBeDisabled();
+  await login.fill("summer01");
+  await approve.click();
+  const search = page.getByRole("searchbox");
+  for (const key of ["여름", "SUMMER01", id]) {
+    await search.fill(key);
+    await expect(page.getByText("여름", { exact: true })).toBeVisible();
+  }
+  await search.clear();
+  await page.getByText("여름", { exact: true }).click();
+  await expect(login).toHaveValue("summer01");
+  await expect(login).not.toBeEditable();
+  await page.getByLabel("회원 표시 이름").fill("가을");
+  await page.getByText("권한 저장").click();
+  await expect(page.getByText("가을", { exact: true })).toBeVisible();
+  await expect(page.getByText("summer01", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+});

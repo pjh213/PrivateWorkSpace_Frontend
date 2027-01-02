@@ -17,6 +17,8 @@ export type Member = {
   createdAt: string;
   quotaGb?: number | null;
   disablePending?: boolean;
+  cloudId?: string | null;
+  displayName?: string | null;
   permissions: Permission[];
 };
 export type Device = { id: string; name: string };

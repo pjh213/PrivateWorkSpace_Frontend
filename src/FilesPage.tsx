@@ -14,7 +14,12 @@ import {
 } from "lucide-react";
 import { change, read, ApiError, type Permission } from "./api";
 
-type StorageInfo = { login: string; quotaGb: number; needsPassword: boolean };
+type StorageInfo = {
+  displayName?: string | null;
+  login: string;
+  quotaGb: number;
+  needsPassword: boolean;
+};
 type Account = {
   name: string | null;
   pending: boolean;
@@ -116,6 +121,7 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
         <div>
           <small>NEXTCLOUD</small>
           <h1>내 파일</h1>
+          {storage?.displayName && !name && <p>{storage.displayName}</p>}
           {storage && <small>저장 한도 {storage.quotaGb} GB</small>}
         </div>
         {name && (
@@ -288,7 +294,7 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
           <>
             <div className="cloud-tools">
               <strong>
-                <Cloud /> {name}
+                <Cloud /> {storage?.displayName || name}
               </strong>
               <div className="cloud-actions">
                 {canRead && (
