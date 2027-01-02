@@ -7,6 +7,7 @@ import {
   client,
   labels,
   permissions,
+  ApiError,
   type Permission,
   type Member,
 } from "./api";
@@ -17,6 +18,15 @@ const created = (user: Member) =>
 function Editor({ user, close }: { user: Member; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState(user.permissions);
+  const [login, setLogin] = useState("");
+  const [name, setName] = useState(user.displayName ?? "");
+  const displayName = name.trim();
+  const canAssign =
+    !user.cloudId && user.quotaGb == null && user.status !== "ACTIVE";
+  const validLogin = !login || /^[a-z][a-z0-9_-]{2,31}$/.test(login);
+  const validName = displayName
+    ? !/[\p{C}\p{Zl}\p{Zp}]/u.test(displayName)
+    : !user.displayName;
   const [quota, setQuota] = useState(String(user.quotaGb ?? 5));
   const quotaGb = Number(quota);
   const valid = Number.isInteger(quotaGb) && quotaGb >= 1 && quotaGb <= 10240;
@@ -35,7 +45,14 @@ function Editor({ user, close }: { user: Member; close: () => void }) {
           user.id +
           ("/" + ("status" in value ? "status" : "permissions")),
         "PUT",
-        value,
+        "status" in value && value.status === "BLOCKED"
+          ? value
+          : {
+              ...value,
+              ...(canAssign && login && { cloudId: login }),
+              ...(displayName &&
+                displayName !== user.displayName && { displayName }),
+            },
       ),
     onSuccess: (updated) => {
       client.setQueryData<Member[]>(membersQuery.queryKey, (list) =>
@@ -63,7 +80,56 @@ function Editor({ user, close }: { user: Member; close: () => void }) {
           <X />
         </button>
       </div>
-      <code>{user.id}</code>
+      <code>신청 ID · {user.id}</code>
+      {!blocking && (
+        <div className="member-identity">
+          <label>
+            회원 표시 이름
+            <input
+              value={name}
+              maxLength={60}
+              aria-invalid={!validName}
+              onChange={(e) => setName(e.target.value)}
+              disabled={update.isPending}
+              placeholder="예: 여름"
+            />
+          </label>
+          <small>
+            {validName
+              ? "Nextcloud 공유 화면에도 보이는 이름이에요."
+              : "표시 이름을 확인해 주세요."}
+          </small>
+          {canAssign ? (
+            <>
+              <label>
+                Nextcloud 로그인 ID
+                <input
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  maxLength={32}
+                  aria-invalid={!validLogin}
+                  value={login}
+                  onChange={(e) => setLogin(e.target.value)}
+                  placeholder="예: summer01"
+                  disabled={update.isPending}
+                />
+              </label>
+              <small>
+                {validLogin
+                  ? "비우면 자동 생성돼요. 계정 생성 후에는 변경할 수 없어요."
+                  : "영문 소문자로 시작하는 3~32자 ID를 입력하세요. 숫자, -와 _도 쓸 수 있어요."}
+              </small>
+            </>
+          ) : (
+            user.cloudId && (
+              <label>
+                Nextcloud 로그인 ID
+                <input readOnly value={user.cloudId} />
+              </label>
+            )
+          )}
+        </div>
+      )}
       {user.disablePending && (
         <div role="alert" className="sync-warning">
           사이트는 차단됐지만 Nextcloud 차단이 완료되지 않았어요.
@@ -134,7 +200,15 @@ function Editor({ user, close }: { user: Member; close: () => void }) {
           허용해요.
         </p>
       )}
-      {update.error && <p role="alert">{update.error.message}</p>}
+      {update.error && (
+        <p role="alert">
+          {canAssign &&
+          update.error instanceof ApiError &&
+          update.error.status === 409
+            ? "사용 중이거나 이미 배정된 ID예요. 회원 정보를 확인해 주세요."
+            : update.error.message}
+        </p>
+      )}
       <footer>
         {blocking ? (
           <>
@@ -165,7 +239,7 @@ function Editor({ user, close }: { user: Member; close: () => void }) {
             )}
             <button
               className="primary"
-              disabled={update.isPending || !valid}
+              disabled={update.isPending || !valid || !validLogin || !validName}
               onClick={() =>
                 update.mutate(
                   active
@@ -199,7 +273,9 @@ export function UsersPage() {
   const list = (query.data ?? []).filter(
     (u) =>
       (filter === "ALL" || filter === u.status) &&
-      u.id.includes(search.trim().toLowerCase()),
+      [u.id, u.cloudId, u.displayName].some((v) =>
+        v?.toLowerCase().includes(search.trim().toLowerCase()),
+      ),
   );
   return (
     <>
@@ -240,8 +316,8 @@ export function UsersPage() {
             <Search />
             <input
               type="search"
-              aria-label="신청 ID 검색"
-              placeholder="신청 ID 검색"
+              aria-label="이름 또는 ID 검색"
+              placeholder="이름 또는 ID 검색"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -260,7 +336,10 @@ export function UsersPage() {
                 onClick={() => setEditing(user)}
               >
                 <span className={user.status}>{statusText[user.status]}</span>
-                <code>{user.id}</code>
+                <div className="member-label">
+                  {user.displayName && <strong>{user.displayName}</strong>}
+                  <code>{user.cloudId || user.id}</code>
+                </div>
                 <span>
                   {user.disablePending
                     ? "Nextcloud 차단 대기"
