@@ -349,7 +349,9 @@ test("다른 Google 계정 승인 시 재연결 안내", async ({ page }) => {
   await page.route("**/api/calendar/status", (r) =>
     r.fulfill({ json: { success: true, data: false } }),
   );
+  await page.clock.setFixedTime(new Date("2027-09-15T00:00:00Z"));
   await page.goto("/#calendar-mismatch");
+  await expect(page.locator(".agenda .holiday-name")).toHaveText("추석");
   await expect(page.getByRole("alert")).toContainText("같은 계정");
   await expect(page.getByText(/다음 Google 로그인/)).toBeVisible();
   await expect(page.getByText("Google 계정으로 연결")).toBeVisible();
@@ -382,12 +384,16 @@ test("모바일에서 종일 일정 생성, 수정, 삭제와 월 이동", async
   await page.getByLabel("제목").fill("휴가");
   await page.getByLabel("종일").check();
   await page.getByText("저장").click();
-  await expect(page.getByText("휴가", { exact: true })).toBeVisible();
+  await expect(
+    page.locator(".agenda").getByText("휴가", { exact: true }),
+  ).toBeVisible();
   expect(item).toMatchObject({ allDay: true });
   await page.getByText("수정", { exact: true }).click();
   await page.getByLabel("제목").fill("여행");
   await page.getByText("저장").click();
-  await expect(page.getByText("여행", { exact: true })).toBeVisible();
+  await expect(
+    page.locator(".agenda").getByText("여행", { exact: true }),
+  ).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360);
@@ -846,4 +852,48 @@ test("파일을 폴더로 끌어놓으면 확인 후에만 이동", async ({ pag
   await dialog.getByText("여기로 이동").click();
   await expect(dialog).not.toBeVisible();
   expect(files.has("문서/여름 #1.jpg")).toBeTruthy();
+});
+
+test("한국 공휴일과 일정 밴드, 여러 날 일정 및 초과 건수", async ({ page }) => {
+  await setup(page);
+  await page.clock.setFixedTime(new Date("2027-02-06T15:00:00Z"));
+  const items = ["가족👨‍👩‍👧‍👦과함께여행일정", "점심 약속", "산책", "저녁 식사"].map(
+    (title, id) => ({
+      title,
+      id: String(id),
+      start: "2027-02-07",
+      end: id === 0 ? "2027-02-08" : "2027-02-07",
+      allDay: true,
+    }),
+  );
+  await page.route("**/api/calendar/**", (r) =>
+    r.fulfill({
+      json: {
+        success: true,
+        data: r.request().url().endsWith("/status")
+          ? true
+          : { items, next: "" },
+      },
+    }),
+  );
+  await page.goto("/#calendar");
+  const day = page.locator(".date-grid button[aria-current]");
+  await expect(day.locator(".event-band")).toHaveText([
+    "가족👨‍👩‍👧‍👦과함께여행",
+    "점심 약속",
+    "산책",
+  ]);
+  await expect(day.locator("small")).toHaveText("+1");
+  await expect(day.locator(".holiday-name")).toHaveText("설날");
+  await expect(page.locator(".agenda article")).toHaveCount(4);
+  await expect(page.locator(".agenda")).toContainText(items[0].title);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await expect(
+    page.locator('[aria-label^="2027-02-08"] .event-band'),
+  ).toHaveCount(1);
+  await page.locator('[aria-label^="2027-02-09"]').click();
+  await expect(page.locator(".agenda")).toContainText("대체공휴일(설날)");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
 });

@@ -13,6 +13,7 @@
   "private": true,
   "dependencies": {
     "@fontsource-variable/noto-sans-kr": "^6.0.2",
+    "@hyunbinseo/holidays-kr": "5.2027.4",
     "@tanstack/react-query": "^5.109.0",
     "lucide-react": "^1.98.0",
     "react": "^19.3.1",
