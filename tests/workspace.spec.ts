@@ -723,3 +723,127 @@ test("회원 이름과 로그인 ID 지정, 검색 및 기존 로그인 유지",
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360);
 });
+
+async function explorer(page: Page) {
+  await setup(page);
+  const entries = new Map<string, boolean>([
+    ["문서", true],
+    ["여름 #1.jpg", false],
+    ["여름 #2.jpg", false],
+    ["자료.txt", false],
+    ["문서/자료.txt", false],
+  ]);
+  await page.route("**/api/files/**", async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    const cmd = u.pathname.split("/").pop();
+    const ok = (data: unknown) =>
+      route.fulfill({ json: { success: true, data } });
+    if (cmd === "account") return ok({ name: "test", pending: false });
+    if (cmd === "list") {
+      const folder = u.searchParams.get("path") || "";
+      const prefix = folder ? folder + "/" : "";
+      return ok(
+        [...entries]
+          .filter(
+            ([key]) =>
+              key.startsWith(prefix) && !key.slice(prefix.length).includes("/"),
+          )
+          .map(([key, folder]) => ({
+            name: key.slice(prefix.length),
+            folder,
+            size: 2048,
+          })),
+      );
+    }
+    expect(req.method()).toBe("POST");
+    expect(req.headers()["x-csrf-token"]).toBe("fixture");
+    const { path, destination } = req.postDataJSON();
+    if (entries.has(destination || path)) return route.fulfill({ status: 409 });
+    if (cmd === "move") {
+      expect(entries.has(path)).toBeTruthy();
+      entries.set(destination, entries.get(path)!);
+      entries.delete(path);
+    } else {
+      expect(cmd).toBe("folder");
+      entries.set(path, true);
+    }
+    return ok(true);
+  });
+  await page.goto("/#files");
+  await expect(page.getByLabel("자료.txt 선택")).toBeVisible();
+  return entries;
+}
+
+test("탐색기에서 폴더 생성, 여러 파일 이동, 경로 탐색, 이름 변경 및 검색", async ({
+  page,
+}) => {
+  const data = await explorer(page);
+  const list = page.getByRole("region", { name: "파일 목록" });
+  const modal = page.getByRole("dialog");
+  await page.getByRole("button", { name: "새 폴더" }).click();
+  await modal.getByRole("textbox").fill("사진 보관");
+  await modal.getByRole("button", { name: "만들기" }).click();
+  await expect(list.getByText("사진 보관")).toBeVisible();
+  await page.getByRole("searchbox").fill("여름");
+  await page.getByLabel("전체 선택").check();
+  await page.getByRole("button", { name: "이동 (2)" }).click();
+  await modal.getByText("사진 보관").click();
+  await modal.getByText("여기로 이동").click();
+  await expect(page.getByText(/2개 이동 완료/)).toBeVisible();
+  await list.getByText("사진 보관").click();
+  await page.getByLabel("여름 #1.jpg 선택").check();
+  await page.getByText("이름 변경").click();
+  await modal.getByRole("textbox").fill("해변.jpg");
+  await modal.getByRole("button", { name: "변경", exact: true }).click();
+  await expect(list.getByText("해변.jpg")).toBeVisible();
+  expect(data.has("사진 보관/해변.jpg")).toBeTruthy();
+  expect(data.has("사진 보관/여름 #2.jpg")).toBeTruthy();
+  await page.getByLabel("뒤로").click();
+  await expect(list.getByText("자료.txt")).toBeVisible();
+  await page.getByLabel("앞으로").click();
+  await expect(list.getByText("해변.jpg")).toBeVisible();
+  await page.getByLabel("상위 폴더").click();
+  await expect(list.getByText("사진 보관")).toBeVisible();
+});
+
+test("모바일 폴더 중복·자기 이동 방지 및 부분 이동 실패 시 남은 선택 유지", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const data = await explorer(page);
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "새 폴더" }).click();
+  await dialog.getByRole("textbox").fill("문서");
+  await dialog.getByText("만들기").click();
+  await expect(dialog.getByRole("alert")).toContainText("같은 이름");
+  await dialog.getByText("취소").click();
+  await page.getByLabel("문서 선택").check();
+  await page.getByText("이동 (1)").click();
+  await expect(dialog.getByText("문서")).toBeDisabled();
+  await dialog.getByText("취소").click();
+  await page.getByLabel("문서 선택").uncheck();
+  await page.getByLabel("여름 #1.jpg 선택").check();
+  await page.getByLabel("자료.txt 선택").check();
+  await page.getByText("이동 (2)").click();
+  await dialog.getByText("문서").click();
+  await dialog.getByText("여기로 이동").click();
+  await expect(page.getByRole("status")).toContainText("2개 중 1개 이동");
+  await expect(page.getByLabel("자료.txt 선택")).toBeChecked();
+  expect(data.has("자료.txt") && data.has("문서/자료.txt")).toBeTruthy();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+});
+
+test("파일을 폴더로 끌어놓으면 확인 후에만 이동", async ({ page }) => {
+  const files = await explorer(page);
+  const list = page.getByRole("region", { name: "파일 목록" });
+  await list.getByText("여름 #1.jpg").dragTo(list.getByText("문서"));
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("문서")).toBeVisible();
+  expect(files.has("여름 #1.jpg")).toBeTruthy();
+  await dialog.getByText("여기로 이동").click();
+  await expect(dialog).not.toBeVisible();
+  expect(files.has("문서/여름 #1.jpg")).toBeTruthy();
+});
