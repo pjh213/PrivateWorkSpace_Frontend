@@ -282,7 +282,12 @@ test("모바일 Nextcloud 연결, 폴더 조회, 읽기 전용 접근", async ({
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360);
+  page.once("dialog", (dialog) => dialog.dismiss());
   await page.getByText("연결 해제").click();
+  await expect(page.getByText("연결 해제")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByText("연결 해제").click();
+  await expect(page.getByText(/다음 Google 로그인/)).toBeVisible();
   await expect(page.getByText("계정 연결 시작")).toBeVisible();
 });
 test("파일 업로드와 비밀번호 공유 및 삭제 확인", async ({ page }) => {
@@ -346,6 +351,7 @@ test("다른 Google 계정 승인 시 재연결 안내", async ({ page }) => {
   );
   await page.goto("/#calendar-mismatch");
   await expect(page.getByRole("alert")).toContainText("같은 계정");
+  await expect(page.getByText(/다음 Google 로그인/)).toBeVisible();
   await expect(page.getByText("Google 계정으로 연결")).toBeVisible();
 });
 test("모바일에서 종일 일정 생성, 수정, 삭제와 월 이동", async ({ page }) => {

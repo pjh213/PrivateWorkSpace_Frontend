@@ -265,6 +265,12 @@ export function CalendarPage({ hash }: { hash: string }) {
             disabled={busy}
             onClick={() =>
               run(async () => {
+                if (
+                  !window.confirm(
+                    "모든 기기에서 캘린더 연결을 해제할까요? 다시 사용하려면 승인이 필요해요.",
+                  )
+                )
+                  return;
                 await change("calendar/disconnect", "POST");
                 await status.refetch();
               })
@@ -292,7 +298,8 @@ export function CalendarPage({ hash }: { hash: string }) {
           <p>
             {expired ? "연결이 만료됐어요. " : ""}로그인한 Google 계정의 기본
             캘린더를 관리해요. 삼성 캘린더에서도 같은 Google 계정을 선택해
-            일정을 저장하세요.
+            일정을 저장하세요. 연결 정보는 서버에 암호화해 저장하고 다음 Google
+            로그인 때 자동으로 연결해요.
           </p>
           <button
             className="primary"
