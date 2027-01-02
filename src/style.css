@@ -689,45 +689,10 @@ footer {
   color: white;
   padding: 11px 16px;
 }
-.cloud-tools,
-.cloud-item,
 .cloud-actions,
-.cloud-path,
-.cloud-name,
 .cloud-share {
   display: flex;
   align-items: center;
-}
-.cloud-tools,
-.cloud-item {
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.cloud-path {
-  margin: 22px 0;
-  color: var(--muted);
-  gap: 8px;
-}
-.cloud-item {
-  border-top: 1px solid var(--line);
-  padding: 13px 0;
-}
-.cloud-name {
-  flex: 1;
-  min-width: 90px;
-  gap: 11px;
-  text-align: left;
-  padding: 6px 0;
-}
-.cloud-name svg {
-  color: var(--accent);
-}
-.cloud-name small {
-  display: block;
-  font-size: 12px;
-  font-weight: 400;
-  margin-top: 4px;
 }
 .cloud-share {
   flex-basis: 100%;
@@ -759,9 +724,6 @@ footer {
   .cloud-actions button,
   .cloud-actions a {
     padding: 8px;
-  }
-  .cloud-tools {
-    gap: 4px;
   }
 }
 .calendar-layout {

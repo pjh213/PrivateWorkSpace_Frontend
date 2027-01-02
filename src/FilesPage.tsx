@@ -1,17 +1,7 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Folder,
-  File,
-  ArrowUp,
-  Upload,
-  Download,
-  Link2,
-  Trash2,
-  Cloud,
-  RefreshCw,
-  ExternalLink,
-} from "lucide-react";
+import { Cloud, ExternalLink } from "lucide-react";
+import { FileExplorer } from "./FileExplorer";
 import { change, read, ApiError, type Permission } from "./api";
 
 type StorageInfo = {
@@ -25,10 +15,6 @@ type Account = {
   pending: boolean;
   storage?: StorageInfo | null;
 };
-type Entry = { name: string; folder: boolean; size: number };
-const url = (action: string, path: string) =>
-  "files/" + action + "?path=" + encodeURIComponent(path);
-
 function explain(error: unknown) {
   if (error instanceof ApiError) {
     const messages: Record<number, string> = {
@@ -46,13 +32,9 @@ function explain(error: unknown) {
 }
 
 export function FilesPage({ grants }: { grants: Permission[] }) {
-  const [path, setPath] = useState("");
   const [login, setLogin] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [target, setTarget] = useState("");
-  const [link, setLink] = useState("");
-  const picker = useRef<HTMLInputElement>(null);
   const account = useQuery({
     queryKey: ["nc-account"],
     queryFn: () => read<Account>("files/account"),
@@ -61,21 +43,6 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
   });
   const name = account.data?.name;
   const storage = account.data?.storage;
-  const canRead = grants.includes("FILE_READ");
-  const list = useQuery({
-    queryKey: ["nc-list", name, path],
-    queryFn: () => read<Entry[]>(url("list", path)),
-    enabled: !!name && canRead,
-    gcTime: 0,
-    staleTime: 0,
-  });
-  const child = (file: string) => [path, file].filter(Boolean).join("/");
-  function navigate(next: string) {
-    setPath(next);
-    setTarget("");
-    setLink("");
-    setNotice("");
-  }
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -97,31 +64,19 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
       )
         return;
       await change("files/disconnect", "POST");
-      navigate("");
+
       setLogin("");
       await account.refetch();
     });
-  async function upload(file: File) {
-    if (file.size > 100 * 1024 * 1024) throw new ApiError(413);
-    const csrf = await read<{ headerName: string; token: string }>("auth/csrf");
-    await read(url("upload", child(file.name)), {
-      method: "PUT",
-      body: file,
-      headers: {
-        [csrf.headerName]: csrf.token,
-        "Content-Type": "application/octet-stream",
-      },
-    });
-    setNotice(file.name + " 업로드 완료");
-    if (canRead) await list.refetch();
-  }
   return (
     <>
       <div className="intro row">
         <div>
           <small>NEXTCLOUD</small>
           <h1>내 파일</h1>
-          {storage?.displayName && !name && <p>{storage.displayName}</p>}
+          {storage?.displayName && (
+            <p className={name ? "xp-account" : ""}>{storage.displayName}</p>
+          )}
           {storage && <small>저장 한도 {storage.quotaGb} GB</small>}
         </div>
         {name && (
@@ -130,7 +85,10 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
           </button>
         )}
       </div>
-      <section className="panel cloud" aria-busy={busy}>
+      <section
+        className={"panel cloud" + (name ? " explorer-shell" : "")}
+        aria-busy={busy}
+      >
         {account.isPending ? (
           <p>연결 확인 중…</p>
         ) : account.error ? (
@@ -291,227 +249,20 @@ export function FilesPage({ grants }: { grants: Permission[] }) {
             )}
           </div>
         ) : (
-          <>
-            <div className="cloud-tools">
-              <strong>
-                <Cloud /> {storage?.displayName || name}
-              </strong>
-              <div className="cloud-actions">
-                {canRead && (
-                  <button
-                    aria-label="파일 새로고침"
-                    disabled={busy}
-                    onClick={() => list.refetch()}
-                  >
-                    <RefreshCw />
-                  </button>
-                )}
-                {grants.includes("FILE_UPLOAD") && (
-                  <>
-                    <input
-                      type="file"
-                      ref={picker}
-                      hidden
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (file) void run(() => upload(file));
-                      }}
-                    />
-                    <button
-                      className="cloud-primary"
-                      disabled={busy}
-                      onClick={() => picker.current?.click()}
-                    >
-                      <Upload />
-                      업로드
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-            {grants.includes("FILE_UPLOAD") && (
-              <p>파일당 최대 100 MiB · 같은 이름의 파일은 덮어쓰지 않아요.</p>
-            )}
-            {canRead ? (
-              <>
-                <div className="cloud-path">
-                  {path && (
-                    <button
-                      disabled={busy}
-                      aria-label="상위 폴더"
-                      onClick={() =>
-                        navigate(path.split("/").slice(0, -1).join("/"))
-                      }
-                    >
-                      <ArrowUp />
-                    </button>
-                  )}
-                  <span>
-                    내 파일{path && " / " + path.split("/").join(" / ")}
-                  </span>
-                </div>
-                {list.isPending ? (
-                  <p>목록을 불러오는 중…</p>
-                ) : list.error ? (
-                  <p role="alert">{explain(list.error)}</p>
-                ) : !list.data.length ? (
-                  <p>아직 파일이 없어요.</p>
-                ) : (
-                  [...list.data]
-                    .sort(
-                      (a, b) =>
-                        Number(b.folder) - Number(a.folder) ||
-                        a.name.localeCompare(b.name, "ko"),
-                    )
-                    .map((f) => {
-                      const full = child(f.name);
-                      return (
-                        <div className="cloud-item" key={full}>
-                          {f.folder ? (
-                            <button
-                              className="cloud-name"
-                              disabled={busy}
-                              onClick={() => navigate(full)}
-                            >
-                              <Folder />
-                              {f.name}
-                            </button>
-                          ) : (
-                            <div className="cloud-name">
-                              <File />
-                              <span>
-                                {f.name}
-                                <small>{f.size.toLocaleString()} B</small>
-                              </span>
-                            </div>
-                          )}
-                          <div className="cloud-actions">
-                            {!f.folder && (
-                              <a
-                                href={"/api/" + url("download", full)}
-                                download={f.name}
-                                aria-label={f.name + " 다운로드"}
-                              >
-                                <Download />
-                              </a>
-                            )}
-                            {grants.includes("FILE_SHARE") && (
-                              <button
-                                disabled={busy}
-                                aria-label={f.name + " 공유"}
-                                onClick={() => {
-                                  setTarget(full);
-                                  setLink("");
-                                  setNotice("");
-                                }}
-                              >
-                                <Link2 />
-                              </button>
-                            )}
-                            {grants.includes("FILE_DELETE") && !f.folder && (
-                              <button
-                                disabled={busy}
-                                aria-label={f.name + " 삭제"}
-                                onClick={() => {
-                                  if (
-                                    window.confirm(
-                                      f.name + " 파일을 삭제할까요?",
-                                    )
-                                  )
-                                    void run(async () => {
-                                      await change("files/delete", "POST", {
-                                        path: full,
-                                      });
-                                      navigate(path);
-                                      await list.refetch();
-                                    });
-                                }}
-                              >
-                                <Trash2 />
-                              </button>
-                            )}
-                          </div>
-                          {target === full && grants.includes("FILE_SHARE") && (
-                            <form
-                              className="cloud-share"
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                const form = e.currentTarget;
-                                const password = new FormData(form).get(
-                                  "password",
-                                );
-                                void run(async () => {
-                                  const result = await change<string>(
-                                    "files/share",
-                                    "POST",
-                                    { path: full, password },
-                                  );
-                                  form.reset();
-                                  setLink(result);
-                                });
-                              }}
-                            >
-                              <strong>읽기 전용 공유 · 7일 후 만료</strong>
-                              {link ? (
-                                <>
-                                  <input
-                                    key="share-url"
-                                    readOnly
-                                    aria-label="공유 주소"
-                                    value={link}
-                                    onFocus={(e) => e.target.select()}
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      run(async () => {
-                                        await navigator.clipboard.writeText(
-                                          link,
-                                        );
-                                        setNotice("공유 주소를 복사했어요.");
-                                      })
-                                    }
-                                  >
-                                    주소 복사
-                                  </button>
-                                </>
-                              ) : (
-                                <>
-                                  <input
-                                    type="password"
-                                    aria-label="공유 비밀번호"
-                                    autoComplete="new-password"
-                                    name="password"
-                                    minLength={12}
-                                    maxLength={128}
-                                    required
-                                    placeholder="공유 비밀번호 12자 이상"
-                                  />
-                                  <button disabled={busy}>링크 만들기</button>
-                                </>
-                              )}
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => setTarget("")}
-                              >
-                                닫기
-                              </button>
-                            </form>
-                          )}
-                        </div>
-                      );
-                    })
-                )}
-              </>
-            ) : (
-              <p>목록, 삭제, 공유를 사용하려면 파일 조회 권한이 필요해요.</p>
-            )}
-          </>
+          <FileExplorer
+            key={name}
+            name={name}
+            displayName={storage?.displayName || name}
+            grants={grants}
+            busy={busy}
+            run={run}
+            notice={notice}
+            setNotice={setNotice}
+            explain={explain}
+          />
         )}
-        {busy && <p role="status">처리 중…</p>}
-        {notice && <p role="status">{notice}</p>}
+        {!name && busy && <p role="status">처리 중…</p>}
+        {!name && notice && <p role="status">{notice}</p>}
       </section>
     </>
   );
