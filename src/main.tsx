@@ -172,7 +172,8 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
   const [hash, setHash] = useState(location.hash);
   const hasFiles = grants.some((g) => g.startsWith("FILE_"));
   const files = hasFiles && hash === "#files";
-  const calendar = owner && hash.startsWith("#calendar");
+  const canCalendar = owner || grants.includes("CALENDAR");
+  const calendar = canCalendar && hash.startsWith("#calendar");
   const health = owner && hash === "#health";
   const admin = owner && hash === "#users";
   useEffect(() => {
@@ -211,7 +212,7 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
               <LayoutDashboard />
               대시보드
             </a>
-            {owner ? (
+            {canCalendar ? (
               <a aria-current={calendar ? "page" : undefined} href="#calendar">
                 <CalendarDays />
                 캘린더
@@ -271,7 +272,11 @@ function Workspace({ role, grants }: { role: Role; grants: Permission[] }) {
               </div>
               <span>{today}</span>
             </div>
-            <Overview owner={owner} canRead={grants.includes("FILE_READ")} />
+            <Overview
+              owner={owner}
+              canCalendar={canCalendar}
+              canRead={grants.includes("FILE_READ")}
+            />
             <div className="dashboard">
               <Devices grants={grants} />
               {owner ? (

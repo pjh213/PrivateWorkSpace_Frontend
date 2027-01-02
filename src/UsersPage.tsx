@@ -17,13 +17,18 @@ const created = (user: Member) =>
 function Editor({ user, close }: { user: Member; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState(user.permissions);
+  const [quota, setQuota] = useState(String(user.quotaGb ?? 5));
+  const quotaGb = Number(quota);
+  const valid = Number.isInteger(quotaGb) && quotaGb >= 1 && quotaGb <= 10240;
   const [blocking, setBlocking] = useState(false);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
   const update = useMutation({
     mutationFn: (
-      value: { permissions: Permission[] } | { status: "ACTIVE" | "BLOCKED" },
+      value:
+        | { permissions: Permission[]; quotaGb?: number }
+        | { status: "ACTIVE" | "BLOCKED"; quotaGb?: number },
     ) =>
       change<Member>(
         "admin/users/" +
@@ -59,8 +64,44 @@ function Editor({ user, close }: { user: Member; close: () => void }) {
         </button>
       </div>
       <code>{user.id}</code>
+      {user.disablePending && (
+        <div role="alert" className="sync-warning">
+          사이트는 차단됐지만 Nextcloud 차단이 완료되지 않았어요.
+          <button
+            disabled={update.isPending}
+            onClick={() => update.mutate({ status: "BLOCKED" })}
+          >
+            차단 재시도
+          </button>
+        </div>
+      )}
+      {!blocking && (!active || user.quotaGb != null) && (
+        <div className="quota-edit">
+          <label htmlFor="quota">Nextcloud 저장 공간 (GB)</label>
+          <input
+            id="quota"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={10240}
+            step={1}
+            value={quota}
+            aria-invalid={!valid}
+            disabled={update.isPending}
+            onChange={(e) => setQuota(e.target.value)}
+          />
+          <small>
+            {valid
+              ? "회원 한 명이 사용할 수 있는 최대 용량이에요."
+              : "1~10,240 사이의 정수를 입력하세요."}
+          </small>
+        </div>
+      )}
       {blocking ? (
-        <p>이 회원의 권한을 모두 회수하고 다음 요청부터 접근을 차단할까요?</p>
+        <p>
+          사이트 권한을 회수하고 자동 생성된 Nextcloud 계정도 비활성화할까요?
+          파일은 유지돼요.
+        </p>
       ) : active ? (
         <fieldset disabled={update.isPending}>
           <legend>허용할 기능</legend>
@@ -81,15 +122,16 @@ function Editor({ user, close }: { user: Member; close: () => void }) {
             </label>
           ))}
           <p>
-            파일 권한은 이 웹사이트에만 적용돼요. Nextcloud 계정은 별도로
-            관리하세요. 삭제와 공유 화면에는 조회 권한도 필요해요. 컴퓨터 켜기는
-            상태 조회와 별개로 허용돼요.
+            파일 권한은 이 웹사이트에만 적용돼요. Nextcloud 직접 로그인까지
+            막으려면 회원을 차단하세요. 삭제와 공유 화면에는 조회 권한도
+            필요해요. 컴퓨터 켜기는 상태 조회와 별개로 허용돼요.
           </p>
         </fieldset>
       ) : (
         <p>
-          신청자에게 받은 ID와 일치하는지 확인하세요. 승인하면 파일
-          조회·업로드·삭제 권한이 부여돼요.
+          신청자에게 받은 ID와 일치하는지 확인하세요. 승인하면 Nextcloud 계정을
+          생성하거나 다시 활성화하고 파일 조회·업로드·삭제와 본인 캘린더를
+          허용해요.
         </p>
       )}
       {update.error && <p role="alert">{update.error.message}</p>}
@@ -123,10 +165,15 @@ function Editor({ user, close }: { user: Member; close: () => void }) {
             )}
             <button
               className="primary"
-              disabled={update.isPending}
+              disabled={update.isPending || !valid}
               onClick={() =>
                 update.mutate(
-                  active ? { permissions: selected } : { status: "ACTIVE" },
+                  active
+                    ? {
+                        permissions: selected,
+                        quotaGb: user.quotaGb == null ? undefined : quotaGb,
+                      }
+                    : { status: "ACTIVE", quotaGb },
                 )
               }
             >
@@ -166,6 +213,16 @@ export function UsersPage() {
           새로고침
         </button>
       </div>
+      {query.data
+        ?.filter((u) => u.disablePending)
+        .map((u) => (
+          <div key={u.id} className="sync-warning" role="alert">
+            Nextcloud 차단이 완료되지 않았어요.{" "}
+            <button onClick={() => setEditing(u)}>
+              차단 재시도 · {u.id.slice(0, 8)}
+            </button>
+          </div>
+        ))}
       <section className="panel members">
         <div className="row filters">
           <div>
@@ -204,7 +261,13 @@ export function UsersPage() {
               >
                 <span className={user.status}>{statusText[user.status]}</span>
                 <code>{user.id}</code>
-                <span>{created(user)} 신청</span>
+                <span>
+                  {user.disablePending
+                    ? "Nextcloud 차단 대기"
+                    : user.quotaGb
+                      ? user.quotaGb + " GB"
+                      : created(user) + " 신청"}
+                </span>
                 <ChevronRight />
               </button>
             ))}

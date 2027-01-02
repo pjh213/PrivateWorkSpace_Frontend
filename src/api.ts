@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 
 export const labels = {
+  CALENDAR: "개인 Google 캘린더",
   FILE_READ: "파일 조회",
   FILE_UPLOAD: "파일 업로드",
   FILE_DELETE: "파일 삭제",
@@ -14,6 +15,8 @@ export type Member = {
   id: string;
   status: "PENDING" | "ACTIVE" | "BLOCKED";
   createdAt: string;
+  quotaGb?: number | null;
+  disablePending?: boolean;
   permissions: Permission[];
 };
 export type Device = { id: string; name: string };
@@ -28,7 +31,8 @@ export class ApiError extends Error {
       401: "다시 로그인해 주세요.",
       403: "현재 권한으로 진행할 수 없어요. 계정 상태를 확인해 주세요.",
       404: "대상을 찾지 못했어요. 목록을 새로고침해 주세요.",
-      409: "활성 회원만 권한을 변경할 수 있어요.",
+      409: "계정 상태가 바뀌었어요. 새로고침 후 다시 확인하세요.",
+      502: "Nextcloud에서 요청을 처리하지 못했어요. 설정을 확인하고 다시 시도하세요.",
       429: "최근에 전송했어요. 30초 후 다시 시도해 주세요.",
       503: "서버에서 요청을 처리하지 못했어요.",
     };

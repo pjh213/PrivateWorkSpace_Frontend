@@ -1327,3 +1327,55 @@ footer {
     font-size: 0.92rem;
   }
 }
+.quota-edit,
+.first-password label,
+.assigned-id {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+  text-align: left;
+  font-weight: 600;
+}
+.quota-edit {
+  grid-template-columns: 1fr 96px;
+  align-items: center;
+  font-size: 14px;
+}
+.quota-edit small {
+  grid-column: 1/-1;
+  color: var(--muted);
+}
+.quota-edit input,
+.first-password input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  font: inherit;
+}
+.first-password label {
+  grid-template-columns: minmax(0, 1fr);
+}
+.first-password input[readonly] {
+  font: 13px monospace;
+}
+.assigned-id,
+.sync-warning {
+  padding: 14px;
+  border-radius: 12px;
+  background: #f4f6fc;
+}
+.assigned-id code {
+  user-select: all;
+}
+.assigned-id button {
+  justify-self: start;
+}
+.sync-warning,
+.quota-edit input[aria-invalid="true"] {
+  color: #993021;
+}
+dialog code {
+  overflow-wrap: anywhere;
+}

@@ -581,3 +581,113 @@ test("파일 조회 오류가 일정 빈 상태와 컴퓨터 켜기 기능에 �
     page.getByRole("button", { name: "컴퓨터 켜기", exact: true }),
   ).toBeEnabled();
 });
+
+test("승인 용량 검증과 회원별 캘린더 및 용량 수정", async ({ page }) => {
+  await setup(page);
+  await page.goto("/#users");
+  await page.getByText(id).click();
+  const quota = page.getByLabel("Nextcloud 저장 공간 (GB)");
+  const approve = page.getByRole("button", { name: "승인", exact: true });
+  await expect(quota).toHaveValue("5");
+  await quota.fill("0");
+  await expect(approve).toBeDisabled();
+  await quota.fill("7");
+  await approve.click();
+  await page.getByText("7 GB", { exact: true }).click();
+  await quota.fill("12");
+  await page.getByLabel("개인 Google 캘린더").check();
+  await page.getByText("권한 저장").click();
+  await page.getByText("12 GB", { exact: true }).click();
+  await expect(page.getByLabel("개인 Google 캘린더")).toBeChecked();
+});
+
+test("캘린더 허용 회원이 자신의 오늘 일정과 연결 화면에 접근", async ({
+  page,
+}) => {
+  await setup(page, "MEMBER", ["CALENDAR"]);
+  await page.route("**/api/calendar/status", (r) =>
+    r.fulfill({ json: { success: true, data: false } }),
+  );
+  await page.goto("/");
+  await expect(page.getByText("오늘의 일정")).toBeVisible();
+  await expect(page.getByText("서버 상태")).toHaveCount(0);
+  await page.getByRole("link", { name: "캘린더", exact: true }).click();
+  await expect(page.getByText("Google 계정으로 연결")).toBeVisible();
+});
+
+test("모바일 신규 회원의 최초 비밀번호 확인 및 본인 계정 연결 안내", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await setup(page, "MEMBER", ["FILE_READ"]);
+  let ready = false;
+  const login = "pws-0123456789abcdef0123456789abcdef";
+  await page.route("**/api/files/account", (r) =>
+    r.fulfill({
+      json: {
+        success: true,
+        data: {
+          name: null,
+          pending: false,
+          storage: { login, quotaGb: 8, needsPassword: !ready },
+        },
+      },
+    }),
+  );
+  await page.route("**/api/files/setup", (r) => {
+    expect(r.request().headers()["x-csrf-token"]).toBe("fixture");
+    expect(r.request().postDataJSON()).toEqual({
+      password: "test-password-1234!",
+    });
+    ready = true;
+    return r.fulfill({ json: { success: true, data: true } });
+  });
+  await page.goto("/#files");
+  await expect(page.getByText("저장 한도 8 GB")).toBeVisible();
+  await page.getByLabel("새 비밀번호").fill("test-password-1234!");
+  await page.getByLabel("비밀번호 확인").fill("test-password-2345!");
+  await page.getByRole("button", { name: "비밀번호 설정" }).click();
+  await expect(page.getByText("두 비밀번호가 일치하지 않아요.")).toBeVisible();
+  expect(ready).toBeFalsy();
+  await page.getByLabel("비밀번호 확인").fill("test-password-1234!");
+  await page.getByRole("button", { name: "비밀번호 설정" }).click();
+  await expect(page.getByText(login)).toBeVisible();
+  await expect(page.getByText("계정 연결 시작")).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+});
+
+test("Nextcloud 차단 실패는 모바일에서도 보이고 재시도할 수 있음", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.setViewportSize({ width: 360, height: 780 });
+  let pending = true;
+  await page.route("**/api/admin/users**", (r) => {
+    const changed = r.request().method() === "PUT";
+    if (changed) {
+      expect(r.request().postDataJSON()).toEqual({ status: "BLOCKED" });
+      pending = false;
+    }
+    const user = {
+      id,
+      createdAt: "2026-01-01",
+      status: "BLOCKED",
+      quotaGb: 2,
+      disablePending: pending,
+      permissions: [],
+    };
+    return r.fulfill({
+      json: { success: true, data: changed ? user : [user] },
+    });
+  });
+  await page.goto("/#users");
+  await page.getByRole("button", { name: /차단 재시도 ·/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByText("차단 재시도", { exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(pending).toBe(false);
+});
